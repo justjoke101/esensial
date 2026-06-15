@@ -1,0 +1,74 @@
+---
+- name: Setup Web Server and Containers on VM 2
+  hosts: webserver
+  become: yes
+  tasks:
+    - name: 1. Install Docker Prereq
+      apt:
+        name:
+          - apt-transport-https
+          - ca-certificates
+          - curl
+          - software-properties-common
+        state: present
+        update_cache: yes
+
+    - name: 2. Install Docker Engine
+      shell: |
+        curl -fsSL https://get.docker.com -o get-docker.sh
+        sh get-docker.sh
+
+    - name: 3. Create Project Directory on VM 2
+      file:
+        path: /opt/abraham-app
+        state: directory
+
+    - name: 4. Copy Dockerfile, Compose, and Source Code to VM 2
+      copy:
+        src: "{{ item }}"
+        dest: /opt/abraham-app/
+      with_items:
+        - ./Dockerfile
+        - ./docker-compose.yml
+        - ./nginx.conf
+        - ./website-app
+
+    - name: 5. Pastikan Container Lama Bersih (Docker Compose Down)
+      shell: docker compose down
+      args:
+        chdir: /opt/abraham-app/
+      ignore_errors: yes
+
+    - name: 6. Build Image Custom & Scaling (Run 3 Containers)
+      shell: docker compose up -d --build --scale web=3
+      args:
+        chdir: /opt/abraham-app/
+
+    - name: 7. Tunggu MariaDB Siap Menerima Koneksi (Jeda 20 Detik)
+      pause:
+        seconds: 20
+
+#    - name: 8. Generate APP_KEY di Container Pertama
+#     shell: docker exec web-app-web-1 php artisan key:generate
+#     args:
+#        chdir: /opt/web-app/
+
+#    - name: 9. Generate APP_KEY di Container Kedua
+#      shell: docker exec web-app-web-2 php artisan key:generate
+#      args:
+#        chdir: /opt/web-app/
+
+    - name: 10. Jalankan Migrasi Database dan Seed Data via Seeder
+      shell: |
+        docker exec abraham-app-web-1 php /var/www/html/artisan migrate:fresh --seed --force
+      args:
+        chdir: /opt/abraham-app/
+
+    - name: 11. Bersihkan Cache Laravel di Ketiga Container Web
+      shell: |
+        docker exec abraham-app-web-1 php /var/www/html/artisan config:clear
+        docker exec abraham-app-web-2 php /var/www/html/artisan config:clear
+        docker exec abraham-app-web-3 php /var/www/html/artisan config:clear
+      args:
+        chdir: /opt/abraham-app/
+      ignore_errors: yes

@@ -1,0 +1,27 @@
+services:
+  web:
+    build: .
+    ports:
+      - "80" # Tetap otomatis biar LB di VM 1 gak bingung
+    restart: always
+    environment:
+      - APP_ENV=production
+      - APP_DEBUG=false
+    volumes:
+      - storage_data_abraham:/var/www/html/storage
+    depends_on:
+      - mariadb
+
+  mariadb:
+    image: mariadb:10.11
+    container_name: db-abraham
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: parkir_abraham
+    volumes:
+      - mariadb_data_abraham:/var/lib/mysql
+
+volumes:
+  storage_data_abraham:
+  mariadb_data_abraham:
